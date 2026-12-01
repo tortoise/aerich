@@ -39,6 +39,7 @@ from aerich.utils import (
 )
 
 if TYPE_CHECKING:
+    from aerich.ddl.mysql import MysqlDDL
     from aerich.ddl.postgres import PostgresDDL
 
 MIGRATE_TEMPLATE = """from tortoise import BaseDBAsyncClient
@@ -764,18 +765,26 @@ class Migrate:
             cls._handle_m2m_fields(
                 old_model_describe, new_model_describe, model, new_models, upgrade
             )
-            # add unique_together
-            for index in new_unique_together.difference(old_unique_together):
-                cls._add_operator(cls._add_index(model, index, True), upgrade, True)
-            # remove unique_together
-            for index in old_unique_together.difference(new_unique_together):
+            added_uniques = new_unique_together - old_unique_together
+            removed_uniques = old_unique_together - new_unique_together
+            unique_sql = [cls._add_index(model, index, True) for index in sorted(added_uniques)]
+            for index in sorted(removed_uniques):
                 index_name = cls._unique_index_name(model, index)
                 if upgrade and cls._is_unique_constraint(model, index_name):
-                    cls._add_operator(
-                        cls.ddl.drop_unique_constraint(model, index_name), upgrade, True
-                    )
+                    unique_sql.append(cls.ddl.drop_unique_constraint(model, index_name))
                 else:
-                    cls._add_operator(cls.ddl.drop_index_by_name(model, index_name), upgrade, True)
+                    unique_sql.append(cls.ddl.drop_index_by_name(model, index_name))
+            if (
+                cls.dialect == "mysql"
+                and added_uniques
+                and removed_uniques
+                and old_table == new_table
+                and cls._same_index_fields(old_model_describe, new_model_describe)
+            ):
+                # InnoDB can use the old index for a foreign key until its replacement exists.
+                unique_sql = [cast("MysqlDDL", cls.ddl).combine_index_changes(model, unique_sql)]
+            for sql in unique_sql:
+                cls._add_operator(sql, upgrade, True)
             # add indexes
             for idx in new_indexes.difference(old_indexes):
                 cls._add_operator(cls._add_index(model, idx), upgrade, fk_m2m_index=True)
@@ -931,6 +940,18 @@ class Migrate:
                     cls._add_operator(cls.drop_m2m(through), upgrade)
                     dropped_m2m_tables.add(through)
             cls._add_operator(cls.drop_model(model_describe["table"]), upgrade)
+
+    @staticmethod
+    def _same_index_fields(old_model: dict, new_model: dict) -> bool:
+        if old_model.get("pk_field") != new_model.get("pk_field"):
+            return False
+        for key in ("data_fields", "fk_fields", "o2o_fields"):
+            changes = get_dict_diff_by_key(
+                old_model.get(key, []), new_model.get(key, []), key="name"
+            )
+            if any(changes):
+                return False
+        return True
 
     @classmethod
     def _handle_pk_field_alter(
