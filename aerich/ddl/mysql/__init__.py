@@ -57,3 +57,7 @@ class MysqlDDL(BaseDDL):
         table = self.get_table_name(model)
         index = self._index_name(unique=False, model=model, field_names=[field_name])
         return [template.format(table_name=table, index_name=index, column_name=field_name)]
+
+    def combine_index_changes(self, model: type[Model], statements: list[str]) -> str:
+        prefix = f"ALTER TABLE `{model._meta.db_table}` "
+        return prefix + ", ".join(statement.removeprefix(prefix) for statement in statements)
