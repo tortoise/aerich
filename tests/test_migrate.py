@@ -1551,3 +1551,9 @@ def test_create_multi_foreignkey_tables(tmp_work_dir):
     prepare_py_files("order_fk")
     with tmp_daily_db():
         _test_migrate_upgrade()
+
+
+@requires_dialect("sqlite")
+def test_create_self_referencing_tables(tmp_work_dir):
+    prepare_py_files("self_fk")
+    _test_migrate_upgrade()

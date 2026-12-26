@@ -675,6 +675,8 @@ class Migrate:
                 i.get("python_type", "")
                 for i in (new_model_describe["fk_fields"] + new_model_describe["o2o_fields"])
             }
+            # A table can reference itself in its own CREATE TABLE statement
+            fk_model_names.discard(new_model_str)
             if fk_model_names:
                 item = (sql, new_model_str, fk_model_names)
                 sql_fks.append(item)
