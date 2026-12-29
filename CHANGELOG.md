@@ -4,6 +4,11 @@
 
 ### [0.10.2]**(Unreleased)**
 
+#### Fixed
+- fix: adding a NOT NULL JSONField with a dict or list default failed on SQLite and PostgreSQL tables that already had rows ([#442])
+
+[#442]: https://github.com/tortoise/aerich/issues/442
+
 ### [0.10.1](../../releases/tag/v0.10.1) - 2026-08-23
 
 #### Changed

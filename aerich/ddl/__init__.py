@@ -5,6 +5,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, cast
 
 from tortoise.backends.base.schema_generator import BaseSchemaGenerator
+from tortoise.fields import JSONField
 
 from aerich._compat import tortoise_version_less_than
 from aerich.utils import is_default_function
@@ -88,6 +89,24 @@ class BaseDDL:
             ),
         )
 
+    def _json_default_literal(self, model: type[Model], field_describe: dict) -> str | None:
+        """SQL literal for a dict or list default of a JSONField, else None.
+
+        SQLite and PostgreSQL accept it, MySQL does not. Without it, adding a
+        NOT NULL column fails when the table already has rows.
+        """
+        if self.DIALECT not in ("sqlite", "postgres"):
+            return None
+        # The description holds the default as a Python repr string, so read the field
+        field = model._meta.fields_map.get(cast(str, field_describe.get("name")))
+        if not isinstance(field, JSONField) or not isinstance(field.default, (dict, list)):
+            return None
+        value = field.encoder(field.default)
+        # A backslash would be read as a Python escape inside the migration file
+        if "\\" in value:
+            return None
+        return "'" + value.replace("'", "''") + "'"
+
     def _get_default(self, model: type[Model], field_describe: dict) -> Any:
         db_table = model._meta.db_table
         default = field_describe.get("default")
@@ -97,7 +116,10 @@ class BaseDDL:
         auto_now_add = field_describe.get("auto_now_add", False)
         auto_now = field_describe.get("auto_now", False)
         if default is not None or auto_now_add:
-            if field_describe.get("field_type") in [
+            literal = self._json_default_literal(model, field_describe)
+            if literal is not None:
+                default = f" DEFAULT {literal}"
+            elif field_describe.get("field_type") in [
                 "UUIDField",
                 "TextField",
                 "JSONField",
