@@ -1,3 +1,9 @@
+import json
+import sqlite3
+from contextlib import closing
+
+from tortoise import fields
+
 from aerich.ddl.mysql import MysqlDDL
 from aerich.ddl.postgres import PostgresDDL
 from aerich.ddl.sqlite import SqliteDDL
@@ -79,6 +85,27 @@ def test_add_column():
         assert ret == 'ALTER TABLE "user" ADD "username" VARCHAR(20) NOT NULL UNIQUE'
     else:
         assert ret == 'ALTER TABLE "user" ADD "username" VARCHAR(20) NOT NULL'
+
+
+def test_add_json_column_with_default(monkeypatch):
+    default = {"by_username": {}, "note": "it's"}
+    field = fields.JSONField(default=default)
+    field.model_field_name = "extra"
+    monkeypatch.setitem(Category._meta.fields_map, "extra", field)
+    # "aerich migrate" passes the serializable description
+    ret = Migrate.ddl.add_column(Category, field.describe(True))
+    if isinstance(Migrate.ddl, MysqlDDL):
+        assert "DEFAULT" not in ret
+        return
+    assert "NOT NULL DEFAULT '" in ret
+    if isinstance(Migrate.ddl, SqliteDDL):
+        # The statement must work on a table that already has rows
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.execute('CREATE TABLE "category" ("id" INT)')
+            conn.execute('INSERT INTO "category" VALUES (1)')
+            conn.execute(ret)
+            value = conn.execute('SELECT "extra" FROM "category"').fetchone()[0]
+        assert json.loads(value) == default
 
 
 def test_modify_column():
