@@ -81,7 +81,7 @@ class Column:
             length_parts = []
             if self.max_digits:
                 length_parts.append(f"max_digits={self.max_digits}")
-            if self.decimal_places:
+            if self.decimal_places is not None:
                 length_parts.append(f"decimal_places={self.decimal_places}")
             if length_parts:
                 length = ", ".join(length_parts) + ", "
@@ -173,7 +173,8 @@ class Inspect:
 
     @classmethod
     def decimal_field(cls, **kwargs) -> str:
-        return cls.get_field_string("DecimalField", **kwargs)
+        arguments = "{length}{null}{default}{comment}"
+        return cls.get_field_string("DecimalField", arguments, **kwargs)
 
     @classmethod
     def time_field(cls, **kwargs) -> str:

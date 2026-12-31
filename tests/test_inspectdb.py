@@ -7,6 +7,7 @@ from pathlib import Path
 import asyncclick as click
 import pytest
 
+from aerich.inspectdb import Column, Inspect
 from tests._utils import (
     Dialect,
     prepare_py_files,
@@ -16,6 +17,25 @@ from tests._utils import (
     skip_dialect,
     tmp_daily_db,
 )
+
+
+@pytest.mark.parametrize("data_type", ["numeric", "decimal"])
+@pytest.mark.parametrize("scale", [0, 2])
+def test_inspect_decimal_precision_and_scale(data_type, scale):
+    column = Column(
+        name="amount",
+        data_type=data_type,
+        null=True,
+        default=None,
+        pk=False,
+        unique=False,
+        index=False,
+        max_digits=12,
+        decimal_places=scale,
+    )
+    assert Inspect.decimal_field(**column.translate()) == (
+        f"amount = fields.DecimalField(max_digits=12, decimal_places={scale}, null=True)"
+    )
 
 
 def test_inspectdb_unicode_output_with_non_utf8_encoding():
